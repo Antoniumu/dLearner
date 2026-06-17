@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dLearner - Danish SRS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .animate-fade-in { animation: fadeIn 0.3s ease-in-out; }
+  </style>
+</head>
+<body class="bg-white text-black font-sans min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // IMPORTANT: When deploying to VPS, change "localhost" to your server's IP address
+    const API_URL = 'http://localhost:8000'; 
+
+    function App() {
+      const [words, setWords] = useState([]);
+      const [danishWord, setDanishWord] = useState('');
+      const [translation, setTranslation] = useState('');
+      const [currentIndex, setCurrentIndex] = useState(0);
+      const [showAnswer, setShowAnswer] = useState(false);
+      const [view, setView] = useState('train');
+
+      useEffect(() => {
+        fetchWords();
+      }, []);
+
+      const fetchWords = async () => {
+        try {
+          const res = await fetch(`${API_URL}/words/today`);
+          const data = await res.json();
+          setWords(data);
+          setCurrentIndex(0);
+          setShowAnswer(false);
+        } catch (error) {
+          console.error('Error fetching words:', error);
+        }
+      };
+
+      const addWord = async (e) => {
+        e.preventDefault();
+        if (!danishWord || !translation) return;
+        try {
+          await fetch(`${API_URL}/words`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ danish_word: danishWord, translation })
+          });
+          setDanishWord('');
+          setTranslation('');
+          fetchWords();
+          setView('train');
+        } catch (error) {
+          console.error('Error adding word:', error);
+        }
+      };
+
+      const reviewWord = async (quality) => {
+        const id = words[currentIndex].id;
+        try {
+          await fetch(`${API_URL}/words/${id}/review`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ quality })
+          });
+          
+          if (currentIndex + 1 < words.length) {
+            setCurrentIndex(currentIndex + 1);
+            setShowAnswer(false);
+          } else {
+            fetchWords();
+          }
+        } catch (error) {
+          console.error('Error submitting review:', error);
+        }
+      };
+
+      return (
+        <div className="flex flex-col min-h-screen">
+          <header className="border-b-2 border-black p-4 w-full">
+            <div className="max-w-3xl mx-auto flex justify-between items-center">
+              <h1 className="text-2xl font-bold tracking-tighter">dLearner.</h1>
+              <nav className="space-x-6">
+                <button onClick={() => setView('train')} className={`font-bold uppercase text-sm ${view === 'train' ? 'underline decoration-2 underline-offset-4' : 'text-gray-500'}`}>Train</button>
+                <button onClick={() => setView('add')} className={`font-bold uppercase text-sm ${view === 'add' ? 'underline decoration-2 underline-offset-4' : 'text-gray-500'}`}>Add Word</button>
+              </nav>
+            </div>
+          </header>
+
+          <main className="flex-1 p-4 w-full max-w-3xl mx-auto mt-8 flex flex-col items-center">
+            {view === 'add' && (
+              <form onSubmit={addWord} className="w-full max-w-md border-2 border-black p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+                <h2 className="text-xl font-bold uppercase mb-6">New Word</h2>
+                <div className="flex flex-col mb-4">
+                  <label className="text-sm font-bold uppercase text-gray-700 mb-1">Danish</label>
+                  <input type="text" value={danishWord} onChange={(e) => setDanishWord(e.target.value)} className="border-2 border-black p-2 outline-none focus:bg-gray-100 font-medium" required />
+                </div>
+                <div className="flex flex-col mb-8">
+                  <label className="text-sm font-bold uppercase text-gray-700 mb-1">Translation</label>
+                  <input type="text" value={translation} onChange={(e) => setTranslation(e.target.value)} className="border-2 border-black p-2 outline-none focus:bg-gray-100 font-medium" required />
+                </div>
+                <button type="submit" className="w-full bg-black text-white p-3 font-bold uppercase tracking-widest hover:bg-gray-800">Save</button>
+              </form>
+            )}
+
+            {view === 'train' && (
+              <div className="w-full flex flex-col items-center">
+                {words.length === 0 ? (
+                  <div className="text-center py-20 border-2 border-dashed border-gray-400 w-full max-w-md">
+                    <p className="text-xl font-bold uppercase text-gray-400">All done!</p>
+                    <p className="text-sm mt-2 text-gray-500">No words left for today.</p>
+                  </div>
+                ) : (
+                  <div className="w-full max-w-md border-2 border-black p-8 min-h-[350px] flex flex-col justify-between shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+                    <div className="text-center flex-1 flex flex-col justify-center">
+                      <p className="text-xs font-bold text-gray-400 mb-6 uppercase tracking-widest">Cards left: {words.length - currentIndex}</p>
+                      <h2 className="text-4xl font-bold mb-8">{words[currentIndex].danish_word}</h2>
+                      
+                      {showAnswer && (
+                        <div className="animate-fade-in">
+                          <hr className="border-t-2 border-black w-16 mx-auto mb-6" />
+                          <p className="text-2xl font-medium">{words[currentIndex].translation}</p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-8">
+                      {!showAnswer ? (
+                        <button onClick={() => setShowAnswer(true)} className="w-full border-2 border-black p-4 font-bold uppercase tracking-widest hover:bg-black hover:text-white">
+                          Show Answer
+                        </button>
+                      ) : (
+                        <div className="grid grid-cols-4 gap-2 animate-fade-in">
+                          <button onClick={() => reviewWord(1)} className="border-2 border-black py-3 px-1 font-bold hover:bg-black hover:text-white flex flex-col items-center">
+                            <span className="text-xl mb-1">1</span><span className="text-[10px] uppercase">Fail</span>
+                          </button>
+                          <button onClick={() => reviewWord(2)} className="border-2 border-black py-3 px-1 font-bold hover:bg-black hover:text-white flex flex-col items-center">
+                            <span className="text-xl mb-1">2</span><span className="text-[10px] uppercase">Hard</span>
+                          </button>
+                          <button onClick={() => reviewWord(3)} className="border-2 border-black py-3 px-1 font-bold hover:bg-black hover:text-white flex flex-col items-center">
+                            <span className="text-xl mb-1">3</span><span className="text-[10px] uppercase">Good</span>
+                          </button>
+                          <button onClick={() => reviewWord(4)} className="border-2 border-black py-3 px-1 font-bold hover:bg-black hover:text-white flex flex-col items-center">
+                            <span className="text-xl mb-1">4</span><span className="text-[10px] uppercase">Perfect</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    }
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
